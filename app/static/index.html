@@ -48,7 +48,7 @@
   <div id="vehicles"></div>
   <div class="row">
     <input id="vname" placeholder="Nombre" style="flex:2">
-    <input id="vcap" type="number" placeholder="Capac." value="12" style="flex:1">
+    <input id="vcap" type="number" placeholder="Capacidad (kg)" value="1000" style="flex:1">
     <button id="addv">+</button>
   </div>
   <div class="mut">App del conductor: <a id="drvlink" href="/driver" target="_blank">/driver</a></div>
@@ -115,24 +115,25 @@ function render() {
     const el = document.createElement("div"); el.className="veh";
     el.innerHTML = `<b><span class="dot" style="background:${color(v.id)}"></span>${v.name}
       <span class="mut">(id ${v.id})</span></b>
-      <div class="mut">Carga ${load}/${v.capacity} · ${v.last ? "último GPS "+new Date(v.last.ts).toLocaleTimeString() : "sin GPS"}</div>
+      <div class="mut">Carga ${load}/${v.capacity} kg · ${v.last ? "último GPS "+new Date(v.last.ts).toLocaleTimeString() : "sin GPS"}</div>
       <ol>${mine.map(s=>`<li class="${s.status==='completada'?'done':''}">${s.name}</li>`).join("")}</ol>
-      ${linksHtml}`;
+      ${linksHtml}
+      <button onclick="editCap(${v.id})">✎ Cambiar capacidad</button>`;
     $("vehicles").appendChild(el);
     if (v.last) setVehicle(v.id, v.last.lat, v.last.lon, v.name);
   });
 
   // paradas
-  Object.values(sMarkers).forEach(m=>map.removeLayer(m)); 
+  Object.values(sMarkers).forEach(m=>map.removeLayer(m));
   Object.values(lines).forEach(l=>map.removeLayer(l));
   $("stops").innerHTML = "";
   stops.forEach(s => {
     const c = s.vehicle_id ? color(s.vehicle_id) : "#888";
     sMarkers[s.id] = L.circleMarker([s.lat,s.lon], {radius:7, color:c, fillColor:c,
       fillOpacity: s.status==="completada"?.2:.85, weight:2})
-      .addTo(map).bindTooltip(`${s.seq? s.seq+". ":""}${s.name} (demanda ${s.demand})`);
+      .addTo(map).bindTooltip(`${s.seq? s.seq+". ":""}${s.name} (${s.demand} kg)`);
     $("stops").insertAdjacentHTML("beforeend",
-      `<div class="row" style="justify-content:space-between"><span>${s.name} <span class="mut">· ${s.demand}</span></span>
+      `<div class="row" style="justify-content:space-between"><span>${s.name} <span class="mut">· ${s.demand} kg</span></span>
        <button onclick="delStop(${s.id})">✕</button></div>`);
   });
   // líneas de ruta
@@ -151,12 +152,20 @@ function setVehicle(id, lat, lon, name) {
     .addTo(map).bindTooltip(name || "Vehículo "+id);
 }
 
+async function editCap(id) {
+  const v = vehicles.find(x => x.id === id);
+  const n = parseInt(prompt("Capacidad de " + v.name + " en kg:", v.capacity));
+  if (!n || n < 1) return;
+  await api("/api/vehicles/" + id, {method:"PUT", body:JSON.stringify({name:v.name, capacity:n})});
+  refresh();
+}
+
 async function delStop(id){ await api("/api/stops/"+id,{method:"DELETE"}); refresh(); }
 
 map.on("click", async e => {
   const name = prompt("Nombre de la parada:", "Cliente " + (stops.length+1));
   if (!name) return;
-  const demand = parseInt(prompt("Demanda (unidades):", "1")||"1");
+  const demand = parseInt(prompt("Kilos de esta parada:", "50")||"0");
   await api("/api/stops",{method:"POST", body:JSON.stringify({name, lat:e.latlng.lat, lon:e.latlng.lng, demand})});
   refresh();
 });
@@ -170,10 +179,10 @@ map.on("contextmenu", async e => {
 
 $("addv").onclick = async () => {
   const name=$("vname").value.trim(); if(!name) return;
-  await api("/api/vehicles",{method:"POST", body:JSON.stringify({name, capacity:parseInt($("vcap").value||"12")})});
+  await api("/api/vehicles",{method:"POST", body:JSON.stringify({name, capacity:parseInt($("vcap").value||"1000")})});
   $("vname").value=""; refresh();
 };
-$("demo").onclick = async () => { await api("/api/demo",{method:"POST"}); say("Datos demo cargados."); refresh(); map.setView(depot||[-33.4489,-70.6693],12); };
+$("demo").onclick = async () => { await api("/api/demo",{method:"POST"}); say("Datos demo cargados."); refresh(); map.setView(depot||[-33.052517,-71.431533],13); };
 $("opt").onclick = async () => {
   say("Calculando…");
   const r = await fetch("/api/optimize",{method:"POST", headers:{"Content-Type":"application/json"},
