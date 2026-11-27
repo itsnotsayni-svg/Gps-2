@@ -10,8 +10,10 @@ from pydantic import BaseModel, Field
 
 from . import db
 from .optimizer import optimize
+from .clients import router as clients_router
 
 app = FastAPI(title="Flota GPS", version="1.0")
+app.include_router(clients_router)
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 API_KEY = os.environ.get("FLOTA_API_KEY")  # opcional: protege el envío de GPS
 
