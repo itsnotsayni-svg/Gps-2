@@ -63,7 +63,7 @@
 <script>
 const COLORS = ["#e6194b","#3cb44b","#4363d8","#f58231","#911eb4","#008080","#9a6324","#800000","#808000","#000075"];
 const color = id => COLORS[(id-1) % COLORS.length];
-const map = L.map("map").setView([-33.4489,-70.6693], 12);
+const map = L.map("map").setView([-33.052517,-71.431533], 13);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:"© OpenStreetMap"}).addTo(map);
 
 let vehicles=[], stops=[], depot=null;
