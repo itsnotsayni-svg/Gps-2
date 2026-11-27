@@ -29,11 +29,28 @@
 <div class="card">
   <b>Mi ruta</b>
   <ol id="route"><li class="mut">Sin ruta asignada</li></ol>
+  <div id="links"></div>
 </div>
 
 <script>
 const $ = id => document.getElementById(id);
 let watchId=null, last=0, wake=null;
+
+// Enlaces de Google Maps: hasta 11 puntos por enlace (origen + 9 paradas intermedias + destino)
+function mapsLinks(pts) {
+  const q = p => p[0] + "," + p[1];
+  const links = [];
+  for (let i = 0; i < pts.length - 1; i += 10) {
+    const seg = pts.slice(i, i + 11);
+    if (seg.length < 2) break;
+    const origin = seg[0], dest = seg[seg.length - 1], way = seg.slice(1, -1);
+    let u = "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + q(dest);
+    if (origin) u += "&origin=" + q(origin);
+    if (way.length) u += "&waypoints=" + way.map(q).join("%7C");
+    links.push(u);
+  }
+  return links;
+}
 
 async function loadVehicles(){
   const vs = await (await fetch("/api/vehicles")).json();
@@ -49,6 +66,11 @@ async function loadRoute(){
     `<li class="${s.status==='completada'?'done':''}">${s.name}
      <a class="nav" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}">Navegar</a></li>`).join("")
     : '<li class="mut">Sin ruta asignada</li>';
+  // ruta completa en Google Maps, partiendo desde mi ubicación actual
+  const pend = mine.filter(s => s.status === "pendiente").map(s => [s.lat, s.lon]);
+  const ls = pend.length ? mapsLinks([null, ...pend, ...(r.depot ? [r.depot] : [])]) : [];
+  $("links").innerHTML = ls.map((u, i) =>
+    `<a href="${u}" target="_blank"><button class="primary">Abrir ruta en Google Maps${ls.length > 1 ? " (tramo " + (i + 1) + ")" : ""}</button></a>`).join("");
 }
 $("veh").onchange = () => { localStorage.setItem("vid",$("veh").value); loadRoute(); };
 
