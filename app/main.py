@@ -64,7 +64,7 @@ async def ws_endpoint(ws: WebSocket):
 # ---------- Modelos ----------
 class VehicleIn(BaseModel):
     name: str
-    capacity: int = Field(100, ge=1)
+    capacity: int = Field(1000, ge=1)  # kilos
 
 
 class GpsIn(BaseModel):
@@ -78,7 +78,7 @@ class StopIn(BaseModel):
     name: str
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
-    demand: int = Field(1, ge=0)
+    demand: int = Field(1, ge=0)  # kilos
 
 
 class OptimizeIn(BaseModel):
@@ -94,6 +94,13 @@ def create_vehicle(v: VehicleIn):
     with db.conn() as c:
         cur = c.execute("INSERT INTO vehicles(name, capacity) VALUES (?,?)", (v.name, v.capacity))
         return {"id": cur.lastrowid, **v.model_dump()}
+
+
+@app.put("/api/vehicles/{vid}")
+def update_vehicle(vid: int, v: VehicleIn):
+    with db.conn() as c:
+        c.execute("UPDATE vehicles SET name=?, capacity=? WHERE id=?", (v.name, v.capacity, vid))
+    return {"id": vid, **v.model_dump()}
 
 
 @app.get("/api/vehicles")
@@ -239,11 +246,11 @@ def demo(n_vehicles: int = 3, n_stops: int = 15):
         c.execute("INSERT INTO settings VALUES ('depot', ?)", (json.dumps([lat0, lon0]),))
         for i in range(n_vehicles):
             c.execute("INSERT INTO vehicles(name, capacity) VALUES (?,?)",
-                      (f"Camión {i + 1}", 20))
+                      (f"Camión {i + 1}", 1000))
         for i in range(n_stops):
             c.execute("INSERT INTO stops(name, lat, lon, demand) VALUES (?,?,?,?)",
                       (f"Cliente {i + 1}", lat0 + random.uniform(-0.05, 0.05),
-                       lon0 + random.uniform(-0.06, 0.06), random.randint(1, 4)))
+                       lon0 + random.uniform(-0.06, 0.06), random.randint(20, 150)))
     return {"vehicles": n_vehicles, "stops": n_stops}
 
 
