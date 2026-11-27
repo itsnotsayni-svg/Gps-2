@@ -17,7 +17,7 @@ app.include_router(clients_router)
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 API_KEY = os.environ.get("FLOTA_API_KEY")  # opcional: protege el envío de GPS
 
-DEFAULT_DEPOT = (-33.4489, -70.6693)  # Santiago centro; cámbialo en el panel
+DEFAULT_DEPOT = (-33.052517, -71.431533)  # Peyronet 1294, Quilpué
 
 
 @app.on_event("startup")
