@@ -67,6 +67,22 @@ const map = L.map("map").setView([-33.4489,-70.6693], 12);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:"© OpenStreetMap"}).addTo(map);
 
 let vehicles=[], stops=[], depot=null;
+
+// Enlaces de Google Maps: hasta 11 puntos por enlace (origen + 9 paradas intermedias + destino)
+function mapsLinks(pts) {
+  const q = p => p[0] + "," + p[1];
+  const links = [];
+  for (let i = 0; i < pts.length - 1; i += 10) {
+    const seg = pts.slice(i, i + 11);
+    if (seg.length < 2) break;
+    const origin = seg[0], dest = seg[seg.length - 1], way = seg.slice(1, -1);
+    let u = "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + q(dest);
+    if (origin) u += "&origin=" + q(origin);
+    if (way.length) u += "&waypoints=" + way.map(q).join("%7C");
+    links.push(u);
+  }
+  return links;
+}
 const vMarkers={}, sMarkers={}, lines={};
 let depotMarker=null;
 const $ = id => document.getElementById(id);
@@ -92,11 +108,16 @@ function render() {
   vehicles.forEach(v => {
     const mine = stops.filter(s => s.vehicle_id===v.id).sort((a,b)=>a.seq-b.seq);
     const load = mine.reduce((a,s)=>a+s.demand,0);
+    const pend = mine.filter(s => s.status === "pendiente").map(s => [s.lat, s.lon]);
+    const ls = pend.length && depot ? mapsLinks([depot, ...pend, depot]) : [];
+    const linksHtml = ls.map((u, i) =>
+      `<div><a href="${u}" target="_blank">🗺️ Abrir en Google Maps${ls.length > 1 ? " (tramo " + (i + 1) + ")" : ""}</a></div>`).join("");
     const el = document.createElement("div"); el.className="veh";
     el.innerHTML = `<b><span class="dot" style="background:${color(v.id)}"></span>${v.name}
       <span class="mut">(id ${v.id})</span></b>
       <div class="mut">Carga ${load}/${v.capacity} · ${v.last ? "último GPS "+new Date(v.last.ts).toLocaleTimeString() : "sin GPS"}</div>
-      <ol>${mine.map(s=>`<li class="${s.status==='completada'?'done':''}">${s.name}</li>`).join("")}</ol>`;
+      <ol>${mine.map(s=>`<li class="${s.status==='completada'?'done':''}">${s.name}</li>`).join("")}</ol>
+      ${linksHtml}`;
     $("vehicles").appendChild(el);
     if (v.last) setVehicle(v.id, v.last.lat, v.last.lon, v.name);
   });
