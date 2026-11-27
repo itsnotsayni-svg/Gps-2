@@ -75,8 +75,7 @@
 const $ = id => document.getElementById(id);
 const say = t => $("msg").textContent = t;
 let clients = [], checked = new Set(), demands = {}, pos = null, marker = null;
-
-const map = L.map("map").setView([-33.4489,-70.6693], 12);
+const map = L.map("map").setView([-33.052517,-71.431533], 13);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:"© OpenStreetMap"}).addTo(map);
 function setPos(lat, lon, zoom) {
   pos = [lat, lon];
