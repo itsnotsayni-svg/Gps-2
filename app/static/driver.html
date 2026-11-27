@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conductor · Flota GPS</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --mut:#6b7380; --line:#e3e6ea; --acc:#0b6bcb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171a; --card:#1d2125; --ink:#e8eaed; --mut:#9aa3ad; --line:#2c3238; --acc:#4da3ff; }
+  }
+  body { margin:0; font:16px system-ui,sans-serif; background:var(--bg); color:var(--ink); padding:16px; max-width:480px; margin:auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  select, button { font:inherit; width:100%; padding:12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
+  button.primary { background:var(--acc); color:#fff; border-color:var(--acc); margin-top:8px; }
+  .mut { color:var(--mut); font-size:13px; }
+  ol { padding-left:22px; } li { margin:8px 0; }
+  li.done { text-decoration:line-through; color:var(--mut); }
+  a.nav { font-size:13px; margin-left:8px; }
+</style>
+</head>
+<body>
+<h2>🚚 Modo conductor</h2>
+<div class="card">
+  <select id="veh"></select>
+  <button class="primary" id="toggle">Iniciar seguimiento</button>
+  <div class="mut" id="status" style="margin-top:8px">Detenido</div>
+</div>
+<div class="card">
+  <b>Mi ruta</b>
+  <ol id="route"><li class="mut">Sin ruta asignada</li></ol>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let watchId=null, last=0, wake=null;
+
+async function loadVehicles(){
+  const vs = await (await fetch("/api/vehicles")).json();
+  $("veh").innerHTML = vs.map(v=>`<option value="${v.id}">${v.name}</option>`).join("");
+  const saved = localStorage.getItem("vid"); if (saved) $("veh").value = saved;
+  loadRoute();
+}
+async function loadRoute(){
+  const vid = $("veh").value; if(!vid) return;
+  const r = await (await fetch("/api/routes")).json();
+  const mine = (r.routes[vid]||[]);
+  $("route").innerHTML = mine.length ? mine.map(s=>
+    `<li class="${s.status==='completada'?'done':''}">${s.name}
+     <a class="nav" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}">Navegar</a></li>`).join("")
+    : '<li class="mut">Sin ruta asignada</li>';
+}
+$("veh").onchange = () => { localStorage.setItem("vid",$("veh").value); loadRoute(); };
+
+async function send(pos){
+  const now = Date.now(); if (now-last < 4000) return;   // máx. 1 envío cada 4 s
+  last = now;
+  try {
+    await fetch("/api/gps",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({vehicle_id:+$("veh").value, lat:pos.coords.latitude, lon:pos.coords.longitude,
+                           speed:(pos.coords.speed||0)*3.6})});
+    $("status").textContent = "Enviado " + new Date().toLocaleTimeString() + " (±" + Math.round(pos.coords.accuracy) + " m)";
+    loadRoute();
+  } catch(e){ $("status").textContent = "Sin conexión, reintentando…"; }
+}
+
+$("toggle").onclick = async () => {
+  if (watchId!==null) {
+    navigator.geolocation.clearWatch(watchId); watchId=null;
+    if (wake) wake.release(); $("toggle").textContent="Iniciar seguimiento"; $("status").textContent="Detenido"; return;
+  }
+  if (!navigator.geolocation) return alert("Este dispositivo no soporta GPS");
+  try { wake = await navigator.wakeLock?.request("screen"); } catch(e){}
+  watchId = navigator.geolocation.watchPosition(send, e=>$("status").textContent="Error GPS: "+e.message,
+    {enableHighAccuracy:true, maximumAge:2000, timeout:15000});
+  $("toggle").textContent="Detener seguimiento"; $("status").textContent="Buscando señal…";
+};
+loadVehicles();
+</script>
+</body>
+</html>
