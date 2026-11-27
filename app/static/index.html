@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flota GPS</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --mut:#6b7380; --line:#e3e6ea; --acc:#0b6bcb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171a; --card:#1d2125; --ink:#e8eaed; --mut:#9aa3ad; --line:#2c3238; --acc:#4da3ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px system-ui, sans-serif; background:var(--bg); color:var(--ink);
+         display:grid; grid-template-columns: 340px 1fr; height:100vh; }
+  aside { background:var(--card); border-right:1px solid var(--line); overflow:auto; padding:14px; }
+  #map { height:100vh; }
+  h1 { font-size:17px; margin:0 0 10px; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--mut); margin:18px 0 8px; }
+  button { font:inherit; padding:7px 11px; border:1px solid var(--line); border-radius:7px;
+           background:var(--card); color:var(--ink); cursor:pointer; }
+  button.primary { background:var(--acc); color:#fff; border-color:var(--acc); }
+  button:hover { filter:brightness(.95); }
+  .row { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; }
+  input { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:7px;
+          background:var(--bg); color:var(--ink); width:100%; }
+  .veh { border:1px solid var(--line); border-radius:9px; padding:9px 10px; margin-bottom:8px; }
+  .veh b { display:flex; align-items:center; gap:7px; }
+  .dot { width:11px; height:11px; border-radius:50%; display:inline-block; }
+  .mut { color:var(--mut); font-size:12px; }
+  ol { margin:6px 0 0; padding-left:20px; }
+  li.done { text-decoration:line-through; color:var(--mut); }
+  .msg { font-size:12px; color:var(--mut); min-height:16px; margin-top:6px; }
+  @media (max-width:760px) { body { grid-template-columns:1fr; grid-template-rows:auto 55vh; height:auto; }
+    #map { height:55vh; } }
+</style>
+</head>
+<body>
+<aside>
+  <h1>🚚 Flota GPS</h1>
+  <div class="row">
+    <button class="primary" id="opt">Optimizar rutas</button>
+    <button id="demo">Datos demo</button>
+  </div>
+  <div class="msg" id="msg"></div>
+
+  <h2>Vehículos</h2>
+  <div id="vehicles"></div>
+  <div class="row">
+    <input id="vname" placeholder="Nombre" style="flex:2">
+    <input id="vcap" type="number" placeholder="Capac." value="12" style="flex:1">
+    <button id="addv">+</button>
+  </div>
+  <div class="mut">App del conductor: <a id="drvlink" href="/driver" target="_blank">/driver</a></div>
+
+  <h2>Paradas</h2>
+  <div class="mut">Haz clic en el mapa para agregar una parada. Clic derecho para fijar el depósito.</div>
+  <div id="stops" style="margin-top:8px"></div>
+</aside>
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const COLORS = ["#e6194b","#3cb44b","#4363d8","#f58231","#911eb4","#008080","#9a6324","#800000","#808000","#000075"];
+const color = id => COLORS[(id-1) % COLORS.length];
+const map = L.map("map").setView([-33.4489,-70.6693], 12);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:"© OpenStreetMap"}).addTo(map);
+
+let vehicles=[], stops=[], depot=null;
+const vMarkers={}, sMarkers={}, lines={};
+let depotMarker=null;
+const $ = id => document.getElementById(id);
+const api = (u, o={}) => fetch(u, {headers:{"Content-Type":"application/json"}, ...o}).then(r=>r.json());
+const say = t => $("msg").textContent = t;
+
+async function refresh() {
+  vehicles = await api("/api/vehicles");
+  stops = await api("/api/stops");
+  const r = await api("/api/routes");
+  depot = r.depot;
+  render();
+}
+
+function render() {
+  // depósito
+  if (depotMarker) map.removeLayer(depotMarker);
+  if (depot) depotMarker = L.marker(depot, {icon:L.divIcon({html:"🏭", className:"", iconSize:[24,24]})})
+      .addTo(map).bindTooltip("Depósito");
+
+  // vehículos
+  $("vehicles").innerHTML = "";
+  vehicles.forEach(v => {
+    const mine = stops.filter(s => s.vehicle_id===v.id).sort((a,b)=>a.seq-b.seq);
+    const load = mine.reduce((a,s)=>a+s.demand,0);
+    const el = document.createElement("div"); el.className="veh";
+    el.innerHTML = `<b><span class="dot" style="background:${color(v.id)}"></span>${v.name}
+      <span class="mut">(id ${v.id})</span></b>
+      <div class="mut">Carga ${load}/${v.capacity} · ${v.last ? "último GPS "+new Date(v.last.ts).toLocaleTimeString() : "sin GPS"}</div>
+      <ol>${mine.map(s=>`<li class="${s.status==='completada'?'done':''}">${s.name}</li>`).join("")}</ol>`;
+    $("vehicles").appendChild(el);
+    if (v.last) setVehicle(v.id, v.last.lat, v.last.lon, v.name);
+  });
+
+  // paradas
+  Object.values(sMarkers).forEach(m=>map.removeLayer(m)); 
+  Object.values(lines).forEach(l=>map.removeLayer(l));
+  $("stops").innerHTML = "";
+  stops.forEach(s => {
+    const c = s.vehicle_id ? color(s.vehicle_id) : "#888";
+    sMarkers[s.id] = L.circleMarker([s.lat,s.lon], {radius:7, color:c, fillColor:c,
+      fillOpacity: s.status==="completada"?.2:.85, weight:2})
+      .addTo(map).bindTooltip(`${s.seq? s.seq+". ":""}${s.name} (demanda ${s.demand})`);
+    $("stops").insertAdjacentHTML("beforeend",
+      `<div class="row" style="justify-content:space-between"><span>${s.name} <span class="mut">· ${s.demand}</span></span>
+       <button onclick="delStop(${s.id})">✕</button></div>`);
+  });
+  // líneas de ruta
+  vehicles.forEach(v => {
+    const mine = stops.filter(s=>s.vehicle_id===v.id).sort((a,b)=>a.seq-b.seq);
+    if (!mine.length) return;
+    const pts = [depot, ...mine.map(s=>[s.lat,s.lon]), depot];
+    lines[v.id] = L.polyline(pts, {color:color(v.id), weight:3, opacity:.7, dashArray:"6 6"}).addTo(map);
+  });
+}
+
+function setVehicle(id, lat, lon, name) {
+  if (vMarkers[id]) { vMarkers[id].setLatLng([lat,lon]); return; }
+  vMarkers[id] = L.marker([lat,lon], {icon:L.divIcon({
+    html:`<div style="font-size:22px;filter:drop-shadow(0 0 3px ${color(id)})">🚚</div>`, className:"", iconSize:[26,26]})})
+    .addTo(map).bindTooltip(name || "Vehículo "+id);
+}
+
+async function delStop(id){ await api("/api/stops/"+id,{method:"DELETE"}); refresh(); }
+
+map.on("click", async e => {
+  const name = prompt("Nombre de la parada:", "Cliente " + (stops.length+1));
+  if (!name) return;
+  const demand = parseInt(prompt("Demanda (unidades):", "1")||"1");
+  await api("/api/stops",{method:"POST", body:JSON.stringify({name, lat:e.latlng.lat, lon:e.latlng.lng, demand})});
+  refresh();
+});
+map.on("contextmenu", async e => {
+  depot=[e.latlng.lat,e.latlng.lng];
+  say("Depósito movido. Pulsa «Optimizar rutas» para recalcular.");
+  render();
+  await api("/api/optimize",{method:"POST", body:JSON.stringify({depot_lat:depot[0], depot_lon:depot[1]})}).catch(()=>{});
+  refresh();
+});
+
+$("addv").onclick = async () => {
+  const name=$("vname").value.trim(); if(!name) return;
+  await api("/api/vehicles",{method:"POST", body:JSON.stringify({name, capacity:parseInt($("vcap").value||"12")})});
+  $("vname").value=""; refresh();
+};
+$("demo").onclick = async () => { await api("/api/demo",{method:"POST"}); say("Datos demo cargados."); refresh(); map.setView(depot||[-33.4489,-70.6693],12); };
+$("opt").onclick = async () => {
+  say("Calculando…");
+  const r = await fetch("/api/optimize",{method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify(depot?{depot_lat:depot[0],depot_lon:depot[1]}:{})});
+  const j = await r.json();
+  if (!r.ok) return say(j.detail || "Error");
+  const km = j.routes.reduce((a,x)=>a+x.distance_m,0)/1000;
+  say(`Listo: ${km.toFixed(1)} km totales` + (j.unassigned.length ? ` · ${j.unassigned.length} sin asignar (capacidad)` : ""));
+  refresh();
+};
+
+// tiempo real
+function connect() {
+  const ws = new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws");
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.type==="position") setVehicle(m.vehicle_id, m.lat, m.lon, (vehicles.find(v=>v.id===m.vehicle_id)||{}).name);
+    else if (m.type==="stop_done" || m.type==="routes_updated") refresh();
+  };
+  ws.onclose = () => setTimeout(connect, 2000);
+}
+connect(); refresh();
+</script>
+</body>
+</html>
