@@ -25,7 +25,7 @@
   .cl:first-child { border-top:0; }
   .cl input[type=checkbox] { width:22px; height:22px; margin:0; flex:none; }
   .cl .info { flex:1; min-width:0; } .cl .info b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .cl input[type=number] { width:62px; padding:7px; margin:0; flex:none; }
+  .cl input[type=number] { width:78px; padding:7px; margin:0; flex:none; }
   .cl button { padding:6px 9px; flex:none; }
   #msg { min-height:18px; font-size:13px; color:var(--mut); margin-top:6px; }
   a { color:var(--acc); }
@@ -56,7 +56,7 @@
   </div>
   <div class="mut">Busca la dirección o toca el mapa para ubicar al cliente.</div>
   <div id="map"></div>
-  <input id="dem" type="number" min="0" value="1" placeholder="Demanda habitual (unidades)">
+  <input id="dem" type="number" min="0" value="50" placeholder="Kilos habituales del cliente">
   <button class="primary" id="save">Guardar cliente</button>
 </div>
 
@@ -75,6 +75,7 @@
 const $ = id => document.getElementById(id);
 const say = t => $("msg").textContent = t;
 let clients = [], checked = new Set(), demands = {}, pos = null, marker = null;
+
 const map = L.map("map").setView([-33.052517,-71.431533], 13);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:"© OpenStreetMap"}).addTo(map);
 function setPos(lat, lon, zoom) {
@@ -105,7 +106,7 @@ function render() {
     const d = document.createElement("div"); d.className = "cl";
     d.innerHTML = `<input type="checkbox" ${checked.has(c.id) ? "checked" : ""}>
       <div class="info"><b></b><span class="mut"></span></div>
-      <input type="number" min="0" value="${demands[c.id] ?? c.demand}" title="Cantidad de hoy">
+      <input type="number" min="0" value="${demands[c.id] ?? c.demand}" title="Kilos de hoy">
       <button title="Eliminar">✕</button>`;
     d.querySelector("b").textContent = c.name;
     d.querySelector(".mut").textContent = c.address || "";
